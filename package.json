@@ -1,0 +1,11 @@
+{
+  "name": "tesla-charge-tw",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "VoltTW - 台灣 Tesla 各品牌即時充電費用與剩餘位置雷達",
+  "scripts": {
+    "start": "node server.mjs",
+    "fetch-tdx": "node scripts/fetch-tdx-cloud.mjs"
+  }
+}
