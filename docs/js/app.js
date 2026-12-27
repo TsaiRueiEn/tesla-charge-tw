@@ -42,6 +42,8 @@ const state = {
   connector: 'all',
   sort: 'cheapest',
   onlyAvailable: false,
+  onlyMajorBrands: false,
+  basemap: 'nlsc', // 'nlsc' | 'osm' | 'sat'
   search: '',
   view: 'split',
   selectedStationId: null,
@@ -163,6 +165,7 @@ function getFilteredAndSortedStations(allEnriched) {
 
   let list = allEnriched.filter(st => {
     if (state.selectedBrand !== 'all' && st.brandId !== state.selectedBrand) return false;
+    if (state.onlyMajorBrands && !MAJOR_BRAND_IDS.includes(st.brandId)) return false;
     if (state.region !== 'all') {
       if (state.region === 'freeway' && !st.isFreeway) return false;
       if (state.region !== 'freeway' && st.region !== state.region) return false;
@@ -436,7 +439,7 @@ function renderStationList(filtered) {
   $('resultCountText').textContent = `顯示 ${filtered.length} 座 Tesla 可用站點`;
 
   const hasFilters = state.selectedBrand !== 'all' || state.region !== 'all' ||
-    state.connector !== 'all' || state.onlyAvailable || state.search.trim() !== '';
+    state.connector !== 'all' || state.onlyAvailable || state.onlyMajorBrands || state.search.trim() !== '';
   $('resetFiltersBtn').classList.toggle('hidden', !hasFilters);
 
   if (filtered.length === 0) {
@@ -481,7 +484,10 @@ function renderStationList(filtered) {
         <div class="st-mid">
           <span class="st-avail-pill ${av.cls}">● ${escapeHtml(av.text)}</span>
           <div class="st-connectors">
-            ${st.connectors.map(c => `<span class="conn-chip">${escapeHtml(c.type)} ${c.powerKw}kW ×${c.total}</span>`).join('')}
+            ${st.connectors.map(c => {
+              const kwText = (c.powerKw && c.powerKw > 5) ? ` ${c.powerKw}kW` : ' 快充';
+              return `<span class="conn-chip">${escapeHtml(c.type)}${kwText} ×${c.total}</span>`;
+            }).join('')}
           </div>
         </div>
 
@@ -519,20 +525,61 @@ function initMap() {
   if (typeof window.L === 'undefined') return;
   map = L.map('map', { zoomControl: true }).setView([23.82, 120.96], 8);
   applyMapTiles();
-  markersLayer = L.layerGroup().addTo(map);
+  if (typeof L.markerClusterGroup === 'function') {
+    markersLayer = L.markerClusterGroup({
+      maxClusterRadius: 52,
+      spiderfyOnMaxZoom: true,
+      showCoverageOnHover: false,
+      zoomToBoundsOnClick: true,
+      iconCreateFunction: (cluster) => {
+        const children = cluster.getAllChildMarkers();
+        const count = children.length;
+        const prices = children.map(m => m.options._price).filter(p => typeof p === 'number');
+        const minPrice = prices.length ? Math.min(...prices) : null;
+        const lgCls = count >= 20 ? 'cluster-lg' : '';
+        return L.divIcon({
+          className: 'ev-cluster-icon',
+          html: `
+            <div class="ev-cluster-bubble ${lgCls}">
+              <span class="ev-cluster-count">${count}</span>
+              ${minPrice !== null ? `<span class="ev-cluster-min">$${minPrice.toFixed(1)}起</span>` : ''}
+            </div>
+          `,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        });
+      }
+    }).addTo(map);
+  } else {
+    markersLayer = L.layerGroup().addTo(map);
+  }
 }
 
 function applyMapTiles() {
   if (!map) return;
   if (tileLayer) map.removeLayer(tileLayer);
-  const url = state.theme === 'dark'
-    ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-    : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
 
-  tileLayer = L.tileLayer(url, {
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    maxZoom: 19
-  }).addTo(map);
+  if (state.basemap === 'sat') {
+    tileLayer = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+      attribution: '&copy; 內政部國土測繪中心 (NLSC)',
+      maxZoom: 19,
+      minZoom: 6
+    }).addTo(map);
+  } else if (state.basemap === 'osm') {
+    tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+      className: 'map-tiles-invert'
+    }).addTo(map);
+  } else {
+    // 預設：台灣國土測繪中心通用電子地圖（完全免費免 API Key、清晰繁體中文路名）
+    tileLayer = L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}', {
+      attribution: '&copy; 內政部國土測繪中心 (NLSC)',
+      maxZoom: 19,
+      minZoom: 6,
+      className: 'map-tiles-invert'
+    }).addTo(map);
+  }
 }
 
 function renderMapMarkers(filtered) {
@@ -579,7 +626,7 @@ function renderMapMarkers(filtered) {
           </div>
           <div class="popup-stat">
             <span>最高功率</span>
-            <strong>${st.maxPowerKw} kW</strong>
+            <strong>${st.maxPowerKw && st.maxPowerKw > 5 ? `${st.maxPowerKw} kW` : 'DC 快充'}</strong>
           </div>
         </div>
         <div style="font-size:0.72rem; color:var(--text-muted);">🅿 ${escapeHtml(st.parkingNote)}</div>
@@ -590,7 +637,7 @@ function renderMapMarkers(filtered) {
       </div>
     `;
 
-    const marker = L.marker([st.lat, st.lng], { icon })
+    const marker = L.marker([st.lat, st.lng], { icon, _price: st.rate.price })
       .bindPopup(popupHtml, { maxWidth: 310 })
       .addTo(markersLayer);
 
@@ -621,8 +668,15 @@ function focusStation(stationId, panMap = false) {
   highlightCard(stationId);
   const entry = markerMap.get(stationId);
   if (entry && map && panMap) {
-    map.setView([entry.station.lat, entry.station.lng], Math.max(map.getZoom(), 13), { animate: true });
-    entry.marker.openPopup();
+    if (markersLayer && typeof markersLayer.zoomToShowLayer === 'function') {
+      markersLayer.zoomToShowLayer(entry.marker, () => {
+        map.setView([entry.station.lat, entry.station.lng], Math.max(map.getZoom(), 14), { animate: true });
+        entry.marker.openPopup();
+      });
+    } else {
+      map.setView([entry.station.lat, entry.station.lng], Math.max(map.getZoom(), 13), { animate: true });
+      entry.marker.openPopup();
+    }
   }
 }
 
@@ -705,7 +759,7 @@ function openStationDetailModal(st) {
     </div>
 
     <div class="detail-notes">
-      <div><strong>充電槍規格：</strong>${st.connectors.map(c => `${escapeHtml(c.type)} ${c.powerKw}kW ×${c.total}槍`).join('、')}</div>
+      <div><strong>充電槍規格：</strong>${st.connectors.map(c => `${escapeHtml(c.type)}${c.powerKw && c.powerKw > 5 ? ` ${c.powerKw}kW` : ' 快充'} ×${c.total}槍`).join('、')}</div>
       <div><strong>停車費說明：</strong>${escapeHtml(st.parkingNote)}</div>
       ${st.tdxRateText ? `<div><strong>TDX 站點費率欄位：</strong>${escapeHtml(st.tdxRateText)}</div>` : ''}
       <div><strong>品牌計費規則：</strong>${escapeHtml(st.brand.billingRule)}</div>
@@ -1027,15 +1081,31 @@ function bindEvents() {
     renderAll();
   });
 
+  $('onlyMajorBrandsCheck')?.addEventListener('change', (e) => {
+    state.onlyMajorBrands = e.target.checked;
+    renderAll();
+  });
+
+  document.querySelectorAll('.map-layer-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.map-layer-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.basemap = btn.getAttribute('data-basemap');
+      applyMapTiles();
+    });
+  });
+
   $('resetFiltersBtn').addEventListener('click', () => {
     state.selectedBrand = 'all';
     state.region = 'all';
     state.connector = 'all';
     state.onlyAvailable = false;
+    state.onlyMajorBrands = false;
     state.search = '';
     $('regionSelect').value = 'all';
     $('connectorSelect').value = 'all';
     $('onlyAvailableCheck').checked = false;
+    if ($('onlyMajorBrandsCheck')) $('onlyMajorBrandsCheck').checked = false;
     $('searchInput').value = '';
     $('clearSearchBtn').classList.add('hidden');
     renderAll();
