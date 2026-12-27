@@ -87,6 +87,45 @@ function parseRateFromText(text) {
 }
 
 /**
+ * 安全解析充電槍功率（kW）
+ * 交通部 TDX Connector 的 Power 欄位有時為 1(AC)/2(DC) 類型代碼而非 kW，
+ * 或以瓦特 W 回傳（如 180000），需正規化並排除不合理的低代碼值。
+ */
+function parseConnectorPowerKw(c, isDc) {
+  const candidates = [
+    c.MaxPower,
+    c.MaxElectricPower,
+    c.ChargingPower,
+    c.OutputPower,
+    c.MaxOutputPower,
+    c.RatedPower,
+    c.PowerKw,
+    c.ElectricPower,
+    c.Power
+  ];
+  for (const raw of candidates) {
+    if (raw === undefined || raw === null || raw === '') continue;
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num <= 0) continue;
+    // 若大於 2000 視為瓦特 (W) 換算 kW
+    const kw = num > 2000 ? Math.round(num / 1000) : Math.round(num);
+    // 直流快充若數值 <= 5 屬於 TDX PowerType 代碼 (1=AC, 2=DC)，略過不當成 kW
+    if (isDc && kw <= 5) continue;
+    if (kw >= 3 && kw <= 1000) return kw;
+  }
+  return null;
+}
+
+function cleanParkingNote(rawParking, rawDesc) {
+  const clean = (s) => {
+    const t = String(s || '').trim();
+    if (!t || t === '0' || t === '無' || t === 'null' || t === 'N/A' || t === '-') return '';
+    return t;
+  };
+  return clean(rawParking) || clean(rawDesc) || '停車費依現場公告';
+}
+
+/**
  * 將後端代理回傳的原始 TDX bundle 正規化為前端統一站點陣列
  */
 export function normalizeTdxBundle(bundle, { includeSlowAc = false } = {}) {
@@ -146,14 +185,14 @@ export function normalizeTdxBundle(bundle, { includeSlowAc = false } = {}) {
       if (!spec || !spec.teslaNative) return false;
       if (!includeSlowAc && !spec.isDc) return false;
 
-      const power = Number(c.MaxPower ?? c.Power ?? c.MaxElectricPower ?? (spec.isDc ? 180 : 11)) || (spec.isDc ? 180 : 11);
-      if (power > maxPowerKw) maxPowerKw = power;
+      const power = parseConnectorPowerKw(c, spec.isDc);
+      if (power && power > maxPowerKw) maxPowerKw = power;
       const qty = Number(c.Quantity ?? 1) || 1;
       teslaConnectorCount += qty;
 
       const prev = connectorSummary.get(spec.name) || { type: spec.name, powerKw: power, total: 0 };
       prev.total += qty;
-      prev.powerKw = Math.max(prev.powerKw, power);
+      if (power) prev.powerKw = Math.max(prev.powerKw || 0, power);
       connectorSummary.set(spec.name, prev);
       return true;
     };
@@ -238,10 +277,10 @@ export function normalizeTdxBundle(bundle, { includeSlowAc = false } = {}) {
       address: readZh(st.Address) || readZh(st.LocationDescription) || `${cityMeta.zh}（TDX 座標定位）`,
       lat,
       lng,
-      maxPowerKw: maxPowerKw || (brandId === 'tesla' ? 250 : 180),
+      maxPowerKw: maxPowerKw || (brandId === 'tesla' ? 250 : 0),
       connectors: connectorsArr,
       totalStalls: availability.total,
-      parkingNote: readZh(st.ParkingRate) || readZh(st.Description) || '停車費依現場公告',
+      parkingNote: cleanParkingNote(readZh(st.ParkingRate), readZh(st.Description)),
       tdxRateText: rateDesc,
       rateOverride: parsedFlatRate && brandId === 'other'
         ? { flat: parsedFlatRate, label: 'TDX 公告費率' }
@@ -249,7 +288,7 @@ export function normalizeTdxBundle(bundle, { includeSlowAc = false } = {}) {
       amenities: [
         isFreeway ? '國道服務區' : cityMeta.zh,
         availability.source === 'tdx' ? 'TDX 即時槍況' : 'TDX 公開站點',
-        `${maxPowerKw || 180}kW`
+        maxPowerKw ? `${maxPowerKw}kW` : 'DC 快充'
       ],
       availability
     });
