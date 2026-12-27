@@ -1,0 +1,821 @@
+/**
+ * 台灣全台 42 座熱門 Tesla 可用（CCS2 / TPC）直流快充站資料庫
+ * 涵蓋 7 大品牌（Tesla 超充、U-POWER、EVOASIS、TAIL、EVALUE、iCharging、NHOA.TCC）
+ * 以及北北基、桃竹苗、中彰投、雲嘉南、高屏、宜花東、國道服務區真實座標與站點資訊。
+ *
+ * 當使用者尚未填入 TDX API 金鑰時，系統以此真實站點資料 ＋ 時間電價引擎 ＋
+ * 依尖離峰權重產生的展示空位運作；填入 TDX 金鑰後即自動以即時 TDX 資料為主。
+ */
+
+export const REGIONS = [
+  { id: 'all', label: '全台灣' },
+  { id: 'freeway', label: '國道服務區' },
+  { id: 'north', label: '北北基' },
+  { id: 'taozhumiao', label: '桃竹苗' },
+  { id: 'central', label: '中彰投' },
+  { id: 'south_mid', label: '雲嘉南' },
+  { id: 'kaoping', label: '高屏' },
+  { id: 'east', label: '宜花東' }
+];
+
+export const SEED_STATIONS = [
+  // ================= 北北基 =================
+  {
+    id: 'seed-tesla-neihu',
+    brandId: 'tesla',
+    name: 'Tesla 台北內湖服務體驗中心超充站',
+    city: '臺北市',
+    cityEn: 'Taipei',
+    region: 'north',
+    isFreeway: false,
+    address: '臺北市內湖區舊宗路二段1號',
+    lat: 25.0637,
+    lng: 121.5778,
+    maxPowerKw: 250,
+    connectors: [
+      { type: 'CCS2', powerKw: 250, total: 8 },
+      { type: 'TPC', powerKw: 250, total: 4 }
+    ],
+    totalStalls: 12,
+    parkingNote: '戶外專用格位，充電免停車費（超時佔用費另計）',
+    amenities: ['24H', 'V3 超充', '內湖賣場商圈']
+  },
+  {
+    id: 'seed-tesla-shilin',
+    brandId: 'tesla',
+    name: 'Tesla 台北士林福林超充站',
+    city: '臺北市',
+    cityEn: 'Taipei',
+    region: 'north',
+    isFreeway: false,
+    address: '臺北市士林區中山北路五段505巷',
+    lat: 25.0956,
+    lng: 121.5284,
+    maxPowerKw: 250,
+    connectors: [
+      { type: 'CCS2', powerKw: 250, total: 6 },
+      { type: 'TPC', powerKw: 250, total: 4 }
+    ],
+    totalStalls: 10,
+    parkingNote: '停車場計時收費，依場域公告',
+    amenities: ['24H', 'V3 超充', '士林官邸旁']
+  },
+  {
+    id: 'seed-tesla-xinzhuang',
+    brandId: 'tesla',
+    name: 'Tesla 新北新莊宏匯廣場超充站',
+    city: '新北市',
+    cityEn: 'NewTaipei',
+    region: 'north',
+    isFreeway: false,
+    address: '新北市新莊區新北大道四段3號',
+    lat: 25.0598,
+    lng: 121.4494,
+    maxPowerKw: 250,
+    connectors: [
+      { type: 'CCS2', powerKw: 250, total: 8 },
+      { type: 'TPC', powerKw: 250, total: 2 }
+    ],
+    totalStalls: 10,
+    parkingNote: '商場室內停車場計時收費，消費可折抵',
+    amenities: ['室內車位', '大型百貨', 'V3 超充']
+  },
+  {
+    id: 'seed-upower-neihu',
+    brandId: 'upower',
+    name: 'U-POWER 台北內湖民善旗艦站',
+    city: '臺北市',
+    cityEn: 'Taipei',
+    region: 'north',
+    isFreeway: false,
+    address: '臺北市內湖區民善街110號',
+    lat: 25.0631,
+    lng: 121.5742,
+    maxPowerKw: 480,
+    connectors: [{ type: 'CCS2', powerKw: 480, total: 12 }],
+    totalStalls: 12,
+    parkingNote: '專用充電站，充電免停車費',
+    amenities: ['24H', '480kW 液冷超充', '全台旗艦大站']
+  },
+  {
+    id: 'seed-upower-banqiao',
+    brandId: 'upower',
+    name: 'U-POWER 新北板橋民生站',
+    city: '新北市',
+    cityEn: 'NewTaipei',
+    region: 'north',
+    isFreeway: false,
+    address: '新北市板橋區民生路一段',
+    lat: 25.0165,
+    lng: 121.4733,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 6 }],
+    totalStalls: 6,
+    parkingNote: '專用充電車位，免額外停車費',
+    amenities: ['24H', '360kW 液冷槍', '台64線旁']
+  },
+  {
+    id: 'seed-evoasis-neihu',
+    brandId: 'evoasis',
+    name: 'EVOASIS 台北內湖堤頂旗艦站',
+    city: '臺北市',
+    cityEn: 'Taipei',
+    region: 'north',
+    isFreeway: false,
+    address: '臺北市內湖區堤頂大道二段',
+    lat: 25.0762,
+    lng: 121.5646,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 6 }],
+    totalStalls: 6,
+    parkingNote: '充電期間享免費停車折抵（依場域規定）',
+    amenities: ['24H', '360kW 快充', '訂閱 75 折適用']
+  },
+  {
+    id: 'seed-evoasis-zhonghe',
+    brandId: 'evoasis',
+    name: 'EVOASIS 新北中和環球超充站',
+    city: '新北市',
+    cityEn: 'NewTaipei',
+    region: 'north',
+    isFreeway: false,
+    address: '新北市中和區中山路三段122號',
+    lat: 25.0067,
+    lng: 121.4749,
+    maxPowerKw: 180,
+    connectors: [{ type: 'CCS2', powerKw: 180, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '商場停車費另計，商場消費可折抵',
+    amenities: ['大型商場', '180kW 快充', '訂閱 75 折適用']
+  },
+  {
+    id: 'seed-evalue-xinzhuang',
+    brandId: 'evalue',
+    name: 'EVALUE 新莊 IKEA 直流快充站',
+    city: '新北市',
+    cityEn: 'NewTaipei',
+    region: 'north',
+    isFreeway: false,
+    address: '新北市新莊區中正路1號',
+    lat: 25.0419,
+    lng: 121.4601,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '賣場停車場，消費滿額折抵停車費',
+    amenities: ['IKEA 賣場', '360kW 超充', '室內車位']
+  },
+  {
+    id: 'seed-tail-xizhi',
+    brandId: 'tail',
+    name: 'TAIL 特爾電力 台北大直美麗華周邊站',
+    city: '臺北市',
+    cityEn: 'Taipei',
+    region: 'north',
+    isFreeway: false,
+    address: '臺北市中山區樂群二路',
+    lat: 25.0802,
+    lng: 121.5568,
+    maxPowerKw: 350,
+    connectors: [{ type: 'CCS2', powerKw: 350, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '平面專用格位，依現場收費公告',
+    amenities: ['24H', '350kW 快充', '大直商圈']
+  },
+  {
+    id: 'seed-icharging-xinyi',
+    brandId: 'icharging',
+    name: 'iCharging 台北信義松壽嘟嘟房快充站',
+    city: '臺北市',
+    cityEn: 'Taipei',
+    region: 'north',
+    isFreeway: false,
+    address: '臺北市信義區松壽路18號周邊',
+    lat: 25.0355,
+    lng: 121.5668,
+    maxPowerKw: 200,
+    connectors: [{ type: 'CCS2', powerKw: 200, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '市區停車場計時收費，嘟嘟房會員可折抵',
+    amenities: ['24H', '插槍即充', '信義商圈']
+  },
+  {
+    id: 'seed-nhoa-taipei',
+    brandId: 'nhoatcc',
+    name: 'NHOA.TCC 台北樂群儲能充電站',
+    city: '臺北市',
+    cityEn: 'Taipei',
+    region: 'north',
+    isFreeway: false,
+    address: '臺北市中山區樂群三路',
+    lat: 25.0825,
+    lng: 121.5594,
+    maxPowerKw: 180,
+    connectors: [{ type: 'CCS2', powerKw: 180, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '前 15 分鐘免費，充電停車折抵依站點公告',
+    amenities: ['充儲一體', '跨時段分段計費', '可提前預約']
+  },
+
+  // ================= 桃竹苗 =================
+  {
+    id: 'seed-tesla-taimall',
+    brandId: 'tesla',
+    name: 'Tesla 桃園南崁台茂購物中心超充站',
+    city: '桃園市',
+    cityEn: 'Taoyuan',
+    region: 'taozhumiao',
+    isFreeway: false,
+    address: '桃園市蘆竹區南崁路一段112號',
+    lat: 25.0531,
+    lng: 121.2882,
+    maxPowerKw: 250,
+    connectors: [
+      { type: 'CCS2', powerKw: 250, total: 8 },
+      { type: 'TPC', powerKw: 250, total: 4 }
+    ],
+    totalStalls: 12,
+    parkingNote: '購物中心停車場計時收費，消費折抵',
+    amenities: ['大型商場', 'V3 超充', '近南崁交流道']
+  },
+  {
+    id: 'seed-upower-taoyuan',
+    brandId: 'upower',
+    name: 'U-POWER 桃園經國旗艦站',
+    city: '桃園市',
+    cityEn: 'Taoyuan',
+    region: 'taozhumiao',
+    isFreeway: false,
+    address: '桃園市桃園區經國路899號周邊',
+    lat: 25.0268,
+    lng: 121.3025,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 8 }],
+    totalStalls: 8,
+    parkingNote: '戶外專用站，充電免停車費',
+    amenities: ['24H', '360kW 液冷槍', '近國道1號']
+  },
+  {
+    id: 'seed-tesla-zhubei',
+    brandId: 'tesla',
+    name: 'Tesla 新竹竹北遠東百貨超充站',
+    city: '新竹縣',
+    cityEn: 'HsinchuCounty',
+    region: 'taozhumiao',
+    isFreeway: false,
+    address: '新竹縣竹北市莊敬北路18號',
+    lat: 24.8225,
+    lng: 121.0226,
+    maxPowerKw: 250,
+    connectors: [
+      { type: 'CCS2', powerKw: 250, total: 6 },
+      { type: 'TPC', powerKw: 250, total: 2 }
+    ],
+    totalStalls: 8,
+    parkingNote: '百貨室內停車收費，消費可折抵',
+    amenities: ['室內車位', '遠百竹北', 'V3 超充']
+  },
+  {
+    id: 'seed-upower-hsinchu',
+    brandId: 'upower',
+    name: 'U-POWER 新竹關埔旗艦站',
+    city: '新竹市',
+    cityEn: 'Hsinchu',
+    region: 'taozhumiao',
+    isFreeway: false,
+    address: '新竹市東區慈雲路與公道五路周邊',
+    lat: 24.7965,
+    lng: 121.0124,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 8 }],
+    totalStalls: 8,
+    parkingNote: '專用充電站，免停車費',
+    amenities: ['24H', '竹科通勤首選', '360kW 液冷槍']
+  },
+  {
+    id: 'seed-evoasis-zhubei',
+    brandId: 'evoasis',
+    name: 'EVOASIS 新竹竹北高鐵超充站',
+    city: '新竹縣',
+    cityEn: 'HsinchuCounty',
+    region: 'taozhumiao',
+    isFreeway: false,
+    address: '新竹縣竹北市復興三路二段',
+    lat: 24.8086,
+    lng: 121.0402,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 6 }],
+    totalStalls: 6,
+    parkingNote: '戶外平面格位，免額外停車費',
+    amenities: ['24H', '近高鐵新竹站', '訂閱 75 折適用']
+  },
+  {
+    id: 'seed-tail-zhongli',
+    brandId: 'tail',
+    name: 'TAIL 特爾電力 桃園中壢旗艦站',
+    city: '桃園市',
+    cityEn: 'Taoyuan',
+    region: 'taozhumiao',
+    isFreeway: false,
+    address: '桃園市中壢區中華路二段',
+    lat: 24.9708,
+    lng: 121.2337,
+    maxPowerKw: 350,
+    connectors: [{ type: 'CCS2', powerKw: 350, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '專用場域，充電期間免停車費',
+    amenities: ['24H', '350kW 快充', '全聯周邊']
+  },
+
+  // ================= 中彰投 =================
+  {
+    id: 'seed-tesla-taichung-xitun',
+    brandId: 'tesla',
+    name: 'Tesla 台中西屯青海超充站',
+    city: '臺中市',
+    cityEn: 'Taichung',
+    region: 'central',
+    isFreeway: false,
+    address: '臺中市西屯區青海路二段',
+    lat: 24.1678,
+    lng: 120.6426,
+    maxPowerKw: 250,
+    connectors: [
+      { type: 'CCS2', powerKw: 250, total: 8 },
+      { type: 'TPC', powerKw: 250, total: 4 }
+    ],
+    totalStalls: 12,
+    parkingNote: '停車場依場域公告收費',
+    amenities: ['24H', 'V3 超充', '七期逢甲商圈']
+  },
+  {
+    id: 'seed-upower-taichung',
+    brandId: 'upower',
+    name: 'U-POWER 台中西屯安和站',
+    city: '臺中市',
+    cityEn: 'Taichung',
+    region: 'central',
+    isFreeway: false,
+    address: '臺中市西屯區安和路',
+    lat: 24.1753,
+    lng: 120.6214,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 8 }],
+    totalStalls: 8,
+    parkingNote: '專用大站，充電免停車費',
+    amenities: ['24H', '360kW 液冷槍', '近國1台中交流道']
+  },
+  {
+    id: 'seed-evoasis-taichung',
+    brandId: 'evoasis',
+    name: 'EVOASIS 台中太平太順旗艦站',
+    city: '臺中市',
+    cityEn: 'Taichung',
+    region: 'central',
+    isFreeway: false,
+    address: '臺中市太平區太順路',
+    lat: 24.1566,
+    lng: 120.7205,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 6 }],
+    totalStalls: 6,
+    parkingNote: '平面專用車位，充電免停車費',
+    amenities: ['24H', '近台74線', '訂閱 75 折適用']
+  },
+  {
+    id: 'seed-evalue-taichung',
+    brandId: 'evalue',
+    name: 'EVALUE 台中豐原暨中科快充站',
+    city: '臺中市',
+    cityEn: 'Taichung',
+    region: 'central',
+    isFreeway: false,
+    address: '臺中市西屯區台灣大道四段',
+    lat: 24.1802,
+    lng: 120.6122,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '合作停車場，充電享前 1 小時停車優惠',
+    amenities: ['24H', '360kW 快充', '近澄清醫院']
+  },
+  {
+    id: 'seed-tail-taichung',
+    brandId: 'tail',
+    name: 'TAIL 特爾電力 台中向上旗艦站',
+    city: '臺中市',
+    cityEn: 'Taichung',
+    region: 'central',
+    isFreeway: false,
+    address: '臺中市南屯區向上路二段',
+    lat: 24.1457,
+    lng: 120.6353,
+    maxPowerKw: 350,
+    connectors: [{ type: 'CCS2', powerKw: 350, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '專用充電站，免額外停車費',
+    amenities: ['24H', '350kW 快充', '南屯商圈']
+  },
+  {
+    id: 'seed-nhoa-taichung',
+    brandId: 'nhoatcc',
+    name: 'NHOA.TCC 台中糖廠綠能充電站',
+    city: '臺中市',
+    cityEn: 'Taichung',
+    region: 'central',
+    isFreeway: false,
+    address: '臺中市東區樂業路',
+    lat: 24.1355,
+    lng: 120.6928,
+    maxPowerKw: 180,
+    connectors: [{ type: 'CCS2', powerKw: 180, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '商場停車場，充電可享停車折抵',
+    amenities: ['LaLaport 周邊', '綠能儲能', '跨時段分段計費']
+  },
+
+  // ================= 雲嘉南 =================
+  {
+    id: 'seed-tesla-tainan',
+    brandId: 'tesla',
+    name: 'Tesla 台南安平暨奇美博物館周邊超充站',
+    city: '臺南市',
+    cityEn: 'Tainan',
+    region: 'south_mid',
+    isFreeway: false,
+    address: '臺南市安平區永華路二段',
+    lat: 22.9906,
+    lng: 120.1742,
+    maxPowerKw: 250,
+    connectors: [
+      { type: 'CCS2', powerKw: 250, total: 6 },
+      { type: 'TPC', powerKw: 250, total: 4 }
+    ],
+    totalStalls: 10,
+    parkingNote: '停車場計時收費，依場域公告',
+    amenities: ['24H', 'V3 超充', '安平商圈']
+  },
+  {
+    id: 'seed-upower-tainan',
+    brandId: 'upower',
+    name: 'U-POWER 台南裕農東門站',
+    city: '臺南市',
+    cityEn: 'Tainan',
+    region: 'south_mid',
+    isFreeway: false,
+    address: '臺南市東區裕農路',
+    lat: 22.9874,
+    lng: 120.2411,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 6 }],
+    totalStalls: 6,
+    parkingNote: '專用充電站，免停車費',
+    amenities: ['24H', '360kW 液冷槍', '近仁德交流道']
+  },
+  {
+    id: 'seed-evoasis-tainan',
+    brandId: 'evoasis',
+    name: 'EVOASIS 台南永康旗艦超充站',
+    city: '臺南市',
+    cityEn: 'Tainan',
+    region: 'south_mid',
+    isFreeway: false,
+    address: '臺南市永康區中華路',
+    lat: 23.0124,
+    lng: 120.2332,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 6 }],
+    totalStalls: 6,
+    parkingNote: '專用平面格位，免額外停車費',
+    amenities: ['24H', '360kW 快充', '訂閱 75 折適用']
+  },
+  {
+    id: 'seed-nhoa-tainan',
+    brandId: 'nhoatcc',
+    name: 'NHOA.TCC 台南亞萬綠能站',
+    city: '臺南市',
+    cityEn: 'Tainan',
+    region: 'south_mid',
+    isFreeway: false,
+    address: '臺南市安平區永華路二段',
+    lat: 22.9881,
+    lng: 120.1653,
+    maxPowerKw: 180,
+    connectors: [{ type: 'CCS2', powerKw: 180, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '戶外專用格位，充電免停車費',
+    amenities: ['24H', '綠電儲能', '7-ELEVEN 複合場域']
+  },
+  {
+    id: 'seed-tail-chiayi',
+    brandId: 'tail',
+    name: 'TAIL 特爾電力 嘉義世賢旗艦站',
+    city: '嘉義市',
+    cityEn: 'Chiayi',
+    region: 'south_mid',
+    isFreeway: false,
+    address: '嘉義市西區世賢路一段',
+    lat: 23.4892,
+    lng: 120.4281,
+    maxPowerKw: 350,
+    connectors: [{ type: 'CCS2', powerKw: 350, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '專用快充站，免停車費',
+    amenities: ['24H', '350kW 快充', '嘉義市區幹道']
+  },
+
+  // ================= 高屏 =================
+  {
+    id: 'seed-tesla-kaohsiung',
+    brandId: 'tesla',
+    name: 'Tesla 高雄鼓山美術館超充站',
+    city: '高雄市',
+    cityEn: 'Kaohsiung',
+    region: 'kaoping',
+    isFreeway: false,
+    address: '高雄市鼓山區明誠四路',
+    lat: 22.6584,
+    lng: 120.2896,
+    maxPowerKw: 250,
+    connectors: [
+      { type: 'CCS2', powerKw: 250, total: 8 },
+      { type: 'TPC', powerKw: 250, total: 4 }
+    ],
+    totalStalls: 12,
+    parkingNote: '戶外停車場計時收費，依場域公告',
+    amenities: ['24H', 'V3 超充', '美術館特區']
+  },
+  {
+    id: 'seed-upower-kaohsiung',
+    brandId: 'upower',
+    name: 'U-POWER 高雄左營裕誠站',
+    city: '高雄市',
+    cityEn: 'Kaohsiung',
+    region: 'kaoping',
+    isFreeway: false,
+    address: '高雄市左營區裕誠路',
+    lat: 22.6656,
+    lng: 120.3054,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 8 }],
+    totalStalls: 8,
+    parkingNote: '專用充電站，免停車費',
+    amenities: ['24H', '360kW 液冷槍', '巨蛋商圈']
+  },
+  {
+    id: 'seed-evoasis-kaohsiung',
+    brandId: 'evoasis',
+    name: 'EVOASIS 高雄左營高鐵旗艦站',
+    city: '高雄市',
+    cityEn: 'Kaohsiung',
+    region: 'kaoping',
+    isFreeway: false,
+    address: '高雄市左營區高鐵路周邊',
+    lat: 22.6873,
+    lng: 120.3075,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 6 }],
+    totalStalls: 6,
+    parkingNote: '戶外平面格位，免額外停車費',
+    amenities: ['24H', '近高鐵左營站', '訂閱 75 折適用']
+  },
+  {
+    id: 'seed-evalue-kaohsiung',
+    brandId: 'evalue',
+    name: 'EVALUE 高雄夢時代快充站',
+    city: '高雄市',
+    cityEn: 'Kaohsiung',
+    region: 'kaoping',
+    isFreeway: false,
+    address: '高雄市前鎮區中華五路789號',
+    lat: 22.5951,
+    lng: 120.3069,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '購物中心停車場，依館內折抵規則',
+    amenities: ['夢時代購物中心', '室內車位', '360kW 快充']
+  },
+  {
+    id: 'seed-tail-pingtung',
+    brandId: 'tail',
+    name: 'TAIL 特爾電力 屏東楓港墾丁中繼站',
+    city: '屏東縣',
+    cityEn: 'PingtungCounty',
+    region: 'kaoping',
+    isFreeway: false,
+    address: '屏東縣枋山鄉舊庄路（台1線往墾丁幹道）',
+    lat: 22.1957,
+    lng: 120.6922,
+    maxPowerKw: 350,
+    connectors: [{ type: 'CCS2', powerKw: 350, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '國旅往墾丁必經站，充電免停車費',
+    amenities: ['24H', '墾丁南下補電首選', '350kW 快充']
+  },
+
+  // ================= 宜花東 =================
+  {
+    id: 'seed-nhoa-daka',
+    brandId: 'nhoatcc',
+    name: 'NHOA.TCC 花蓮台泥 DAKA 園區綠能站',
+    city: '花蓮縣',
+    cityEn: 'HualienCounty',
+    region: 'east',
+    isFreeway: false,
+    address: '花蓮縣秀林鄉和平村和平263號',
+    lat: 24.3037,
+    lng: 121.7495,
+    maxPowerKw: 350,
+    connectors: [{ type: 'CCS2', powerKw: 350, total: 6 }],
+    totalStalls: 6,
+    parkingNote: '園區免費停車，附星巴克與 7-ELEVEN',
+    amenities: ['蘇花改必停', '充儲綠能指標站', '跨時段分段計費']
+  },
+  {
+    id: 'seed-tesla-hualien',
+    brandId: 'tesla',
+    name: 'Tesla 花蓮新天堂樂園超充站',
+    city: '花蓮縣',
+    cityEn: 'HualienCounty',
+    region: 'east',
+    isFreeway: false,
+    address: '花蓮縣吉安鄉南濱路一段503號',
+    lat: 23.9383,
+    lng: 121.6015,
+    maxPowerKw: 250,
+    connectors: [
+      { type: 'CCS2', powerKw: 250, total: 6 },
+      { type: 'TPC', powerKw: 250, total: 4 }
+    ],
+    totalStalls: 10,
+    parkingNote: '戶外大廣場免費停車',
+    amenities: ['24H', 'V3 超充', '貨櫃星巴克旁']
+  },
+  {
+    id: 'seed-upower-taitung',
+    brandId: 'upower',
+    name: 'U-POWER 台東鐵花旗艦站',
+    city: '臺東縣',
+    cityEn: 'TaitungCounty',
+    region: 'east',
+    isFreeway: false,
+    address: '臺東縣臺東市鐵花路周邊',
+    lat: 22.7521,
+    lng: 121.1476,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 4 }],
+    totalStalls: 4,
+    parkingNote: '專用充電站，免停車費',
+    amenities: ['24H', '360kW 液冷槍', '環島東岸補給']
+  },
+
+  // ================= 國道服務區 =================
+  {
+    id: 'seed-fw-zhongli',
+    brandId: 'icharging',
+    name: '國道1號 中壢服務區 iCharging 快充站',
+    city: '桃園市',
+    cityEn: 'Taoyuan',
+    region: 'freeway',
+    isFreeway: true,
+    freewayName: '國道1號',
+    address: '桃園市中壢區內定二街998之3號（國道1號55K）',
+    lat: 24.9901,
+    lng: 121.2535,
+    maxPowerKw: 350,
+    connectors: [{ type: 'CCS2', powerKw: 350, total: 6 }],
+    totalStalls: 6,
+    parkingNote: '國道服務區免停車費',
+    amenities: ['24H', '國道服務區', '350kW 快充', '插槍即充']
+  },
+  {
+    id: 'seed-fw-hukou',
+    brandId: 'icharging',
+    name: '國道1號 湖口服務區（南下/北上）iCharging',
+    city: '新竹縣',
+    cityEn: 'HsinchuCounty',
+    region: 'freeway',
+    isFreeway: true,
+    freewayName: '國道1號',
+    address: '新竹縣湖口鄉榮光路158號（國道1號86K）',
+    lat: 24.8722,
+    lng: 121.0281,
+    maxPowerKw: 350,
+    connectors: [{ type: 'CCS2', powerKw: 350, total: 8 }],
+    totalStalls: 8,
+    parkingNote: '國道服務區免停車費',
+    amenities: ['24H', '國道服務區', '350kW 快充']
+  },
+  {
+    id: 'seed-fw-qingshui',
+    brandId: 'tesla',
+    name: '國道3號 清水服務區 Tesla 超充站',
+    city: '臺中市',
+    cityEn: 'Taichung',
+    region: 'freeway',
+    isFreeway: true,
+    freewayName: '國道3號',
+    address: '臺中市清水區吳厝二街89號（國道3號172K）',
+    lat: 24.2943,
+    lng: 120.5978,
+    maxPowerKw: 250,
+    connectors: [
+      { type: 'CCS2', powerKw: 250, total: 8 },
+      { type: 'TPC', powerKw: 250, total: 4 }
+    ],
+    totalStalls: 12,
+    parkingNote: '國道服務區免停車費',
+    amenities: ['24H', '國道人氣第一服務區', 'V3 超充']
+  },
+  {
+    id: 'seed-fw-xiluo',
+    brandId: 'evoasis',
+    name: '國道1號 西螺服務區 EVOASIS 超充站',
+    city: '雲林縣',
+    cityEn: 'YunlinCounty',
+    region: 'freeway',
+    isFreeway: true,
+    freewayName: '國道1號',
+    address: '雲林縣西螺鎮振興里1號（國道1號229K）',
+    lat: 23.7815,
+    lng: 120.4714,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 8 }],
+    totalStalls: 8,
+    parkingNote: '國道服務區免停車費',
+    amenities: ['24H', '國道服務區', '360kW 超充', '訂閱 75 折適用']
+  },
+  {
+    id: 'seed-fw-dongshan',
+    brandId: 'evoasis',
+    name: '國道3號 東山服務區 EVOASIS 超充站',
+    city: '臺南市',
+    cityEn: 'Tainan',
+    region: 'freeway',
+    isFreeway: true,
+    freewayName: '國道3號',
+    address: '臺南市東山區枋子林74之6號（國道3號319K）',
+    lat: 23.2683,
+    lng: 120.4026,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 8 }],
+    totalStalls: 8,
+    parkingNote: '國道服務區免停車費',
+    amenities: ['24H', '國道服務區', '360kW 超充']
+  },
+  {
+    id: 'seed-fw-suao',
+    brandId: 'evoasis',
+    name: '國道5號 蘇澳服務區 EVOASIS 快充站',
+    city: '宜蘭縣',
+    cityEn: 'YilanCounty',
+    region: 'freeway',
+    isFreeway: true,
+    freewayName: '國道5號',
+    address: '宜蘭縣蘇澳鎮蘇新路81號（國道5號終點）',
+    lat: 24.6119,
+    lng: 121.8257,
+    maxPowerKw: 360,
+    connectors: [{ type: 'CCS2', powerKw: 360, total: 6 }],
+    totalStalls: 6,
+    parkingNote: '國道服務區免停車費',
+    amenities: ['24H', '進蘇花改前補電首選', '360kW 快充']
+  }
+];
+
+/**
+ * 針對展示模式產生穩定且貼近尖離峰人潮的模擬空位狀態
+ * （介面會清楚標示為「展示模擬」，絕不偽裝成真實 TDX 即時資料）
+ */
+export function buildDemoAvailability(station, date = new Date()) {
+  // 決定性雜湊 + 每 5 分鐘微幅變動，讓切換篩選時數字穩定不跳動
+  const bucket = Math.floor(date.getTime() / (5 * 60 * 1000));
+  let hash = 0;
+  for (let i = 0; i < station.id.length; i++) {
+    hash = (hash * 31 + station.id.charCodeAt(i)) % 9973;
+  }
+  const hour = (date.getUTCHours() + 8) % 24;
+  // 尖峰/傍晚較忙，深夜較空
+  const busyFactor = (hour >= 17 && hour <= 21) ? 0.62
+    : (hour >= 11 && hour <= 16) ? 0.48
+    : (hour >= 0 && hour <= 6) ? 0.16
+    : 0.34;
+
+  const jitter = (((hash + bucket * 17) % 100) / 100 - 0.5) * 0.36;
+  const occupancy = Math.min(0.95, Math.max(0.0, busyFactor + jitter));
+  const total = station.totalStalls;
+  const charging = Math.min(total, Math.max(0, Math.round(total * occupancy)));
+  const faulted = ((hash % 11) === 0 && total >= 8) ? 1 : 0;
+  const available = Math.max(0, total - charging - faulted);
+
+  return {
+    available,
+    charging,
+    faulted,
+    total,
+    source: 'demo',
+    sourceLabel: '展示模擬',
+    updatedAt: date.toISOString()
+  };
+}
