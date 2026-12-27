@@ -21,8 +21,9 @@ const TDX_CITY_OPTIONS = Object.entries(CITY_TO_REGION).map(([code, meta]) => ({
 
 const state = {
   theme: localStorage.getItem('volttw-theme') || 'dark',
-  mode: 'demo', // 'demo' | 'tdx'
+  mode: 'demo', // 'demo' | 'tdx' | 'tdx-cloud'
   serverAvailable: false,
+  cloudStatus: null,
   tdxConfig: {
     hasTdxCredentials: false,
     clientIdMasked: '',
@@ -105,7 +106,7 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 function getBaseStations() {
   const now = getEffectiveDate();
 
-  if (state.mode === 'tdx' && state.tdxStations.length > 0) {
+  if ((state.mode === 'tdx' || state.mode === 'tdx-cloud') && state.tdxStations.length > 0) {
     // 若 TDX 已載入，保留所有 TDX 站點，並補充 TDX 沒回傳的 Tesla 超充參考站（誠實標示請見 Tesla App）
     const existingTesla = state.tdxStations.filter(s => s.brandId === 'tesla');
     const merged = [...state.tdxStations];
@@ -234,17 +235,20 @@ function renderModeBanner() {
   const msg = $('bannerMessage');
   const cta = $('bannerConnectBtn');
 
-  if (state.mode === 'tdx') {
+  if (state.mode === 'tdx' || state.mode === 'tdx-cloud') {
+    const isCloud = state.mode === 'tdx-cloud';
     dot.className = 'status-dot dot-live';
-    txt.textContent = 'TDX 即時連線';
+    txt.textContent = isCloud ? 'TDX 雲端即時' : 'TDX 即時連線';
     banner.className = 'info-banner banner-live';
-    pill.textContent = 'TDX 真即時';
+    pill.textContent = isCloud ? '☁️ 雲端真即時' : 'TDX 真即時';
     const timeStr = state.lastFetchedAt
       ? getTaiwanTimeParts(new Date(state.lastFetchedAt)).clockText
       : '--:--';
     const stats = state.tdxRawStats;
-    msg.textContent = `已連線交通部 TDX 綠色運輸 API（上次更新 ${timeStr}｜原始站點 ${stats?.stationsRaw ?? 0} 筆、即時槍況 ${stats?.liveStatusRaw ?? 0} 筆，已自動篩選 Tesla CCS2/TPC）。Tesla 超充無公開即時 API 時會標示請見官方 App。`;
-    cta.textContent = '調整 TDX 範圍 ⚙';
+    msg.textContent = isCloud
+      ? `全雲端自動同步交通部 TDX 即時槍況（上次更新 ${timeStr}｜每 15 分鐘自動更新｜全台 ${state.tdxStations.length} 座 Tesla 可用站點，原始槍況 ${stats?.liveStatusRaw ?? 0} 筆）。Tesla 超充無公開即時 API 時標示請見官方 App。`
+      : `已連線交通部 TDX 綠色運輸 API（上次更新 ${timeStr}｜原始站點 ${stats?.stationsRaw ?? 0} 筆、即時槍況 ${stats?.liveStatusRaw ?? 0} 筆，已自動篩選 Tesla CCS2/TPC）。Tesla 超充無公開即時 API 時會標示請見官方 App。`;
+    cta.textContent = isCloud ? '雲端同步狀態 ⚙' : '調整 TDX 範圍 ⚙';
   } else {
     dot.className = 'status-dot dot-demo';
     txt.textContent = '展示模式';
@@ -252,8 +256,8 @@ function renderModeBanner() {
     pill.textContent = '展示模式';
     msg.textContent = state.serverAvailable
       ? '目前顯示全台 42 座真實熱門快充站與 2026 公開時間電價即時算價（空位為時段模擬）。填入免費 TDX API 金鑰即可切換全台即時充電槍空位。'
-      : '目前為手機／網頁獨立版：即時依台灣時間計算 7 大品牌尖離峰電價、比較會員方案並試算充電花費（空位為時段模擬；如需串接 TDX 真即時空位，請透過電腦本機代理或雲端後端啟用）。';
-    cta.textContent = state.serverAvailable ? '串接 TDX 真即時 →' : 'TDX 串接說明 ⚙';
+      : '目前為全雲端網頁版（已即時計算 7 大品牌尖離峰電價與花費試算；空位待填入 GitHub Secrets 金鑰後每 15 分鐘自動雲端同步 TDX 真即時空位）。';
+    cta.textContent = state.serverAvailable ? '串接 TDX 真即時 →' : '☁️ 開啟雲端真即時 →';
   }
 }
 
@@ -731,8 +735,9 @@ function openStationDetailModal(st) {
 async function loadServerConfigAndData() {
   try {
     const res = await fetch('/api/config');
-    if (!res.ok) throw new Error('no server');
+    if (!res.ok) throw new Error('no local server');
     const cfg = await res.json();
+    if (!cfg || typeof cfg.hasTdxCredentials !== 'boolean') throw new Error('not proxy json');
     state.serverAvailable = true;
     state.tdxConfig = {
       hasTdxCredentials: Boolean(cfg.hasTdxCredentials),
@@ -750,7 +755,33 @@ async function loadServerConfigAndData() {
     }
   } catch {
     state.serverAvailable = false;
+    await fetchCloudTdxSnapshot();
+  }
+}
+
+async function fetchCloudTdxSnapshot() {
+  const refreshBtn = $('refreshDataBtn');
+  if (refreshBtn) refreshBtn.textContent = '…';
+  try {
+    const res = await fetch(`./data/tdx-live.json?ts=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    state.cloudStatus = data;
+
+    if (data.ok && Array.isArray(data.stations) && data.stations.length > 0) {
+      state.tdxStations = data.stations;
+      state.tdxRawStats = data.stats || null;
+      state.lastFetchedAt = data.fetchedAt || new Date().toISOString();
+      state.mode = 'tdx-cloud';
+    } else {
+      state.mode = 'demo';
+    }
+  } catch {
+    state.cloudStatus = { ok: false, mode: 'awaiting_secrets', message: '尚未啟用雲端 TDX 資料同步' };
     state.mode = 'demo';
+  } finally {
+    if (refreshBtn) refreshBtn.textContent = '↻';
+    syncTdxModalInputs();
     renderAll();
   }
 }
@@ -788,6 +819,29 @@ async function fetchLiveTdxStations(forceRefresh = false) {
 }
 
 function syncTdxModalInputs() {
+  const cloudPanel = $('tdxCloudPanel');
+  const localPanel = $('tdxLocalPanel');
+  if (cloudPanel && localPanel) {
+    cloudPanel.classList.toggle('hidden', state.serverAvailable);
+    localPanel.classList.toggle('hidden', !state.serverAvailable);
+
+    const statusBox = $('tdxCloudStatusBox');
+    if (!state.serverAvailable && statusBox) {
+      const cs = state.cloudStatus;
+      if (state.mode === 'tdx-cloud' && cs?.ok) {
+        const t = cs.fetchedAt ? getTaiwanTimeParts(new Date(cs.fetchedAt)).clockText : '--:--';
+        statusBox.className = 'tdx-feedback fb-ok';
+        statusBox.textContent = `✅ 雲端 TDX 即時同步運作中！上次更新：${t}（共 ${cs.stats?.teslaStations ?? state.tdxStations.length} 座站點、即時槍況 ${cs.stats?.liveStatusRaw ?? 0} 筆，每 15 分鐘自動更新）`;
+      } else if (cs?.mode === 'cloud_error') {
+        statusBox.className = 'tdx-feedback fb-err';
+        statusBox.textContent = `⚠️ 雲端上次抓取 TDX 失敗：${cs.message || '請確認 GitHub Secrets 中的 TDX 金鑰是否正確'}`;
+      } else {
+        statusBox.className = 'tdx-feedback fb-ok';
+        statusBox.textContent = '☁️ 雲端排程已就緒！只要在 GitHub Secrets 填入你的 TDX Client ID 與 Secret，手機不需開電腦即可每 15 分鐘自動抓真即時空位。';
+      }
+    }
+  }
+
   const idInput = $('tdxClientIdInput');
   if (state.tdxConfig.clientIdMasked && !idInput.value) {
     idInput.placeholder = `目前已設定：${state.tdxConfig.clientIdMasked}（如需更換請重新輸入）`;
@@ -1007,9 +1061,15 @@ function bindEvents() {
   $('refreshDataBtn').addEventListener('click', () => {
     if (state.mode === 'tdx') {
       fetchLiveTdxStations(true);
+    } else if (!state.serverAvailable) {
+      fetchCloudTdxSnapshot();
     } else {
       renderAll();
     }
+  });
+
+  $('cloudReloadBtn')?.addEventListener('click', () => {
+    fetchCloudTdxSnapshot();
   });
 
   // Station Detail Modal close
@@ -1160,6 +1220,8 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(() => {
     if (state.mode === 'tdx') {
       fetchLiveTdxStations(false);
+    } else if (!state.serverAvailable) {
+      fetchCloudTdxSnapshot();
     } else if (state.timePreset === 'live') {
       renderAll();
     }
