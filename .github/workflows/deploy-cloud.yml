@@ -1,0 +1,62 @@
+name: VoltTW Cloud TDX Sync & Deploy Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+  schedule:
+    # 每 15 分鐘自動於雲端抓取一次最新 TDX 充電槍即時空位並部署至 GitHub Pages
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-tdx-sync"
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Restore 24h TDX static station cache
+        uses: actions/cache@v4
+        with:
+          path: .tdx-cache
+          key: tdx-static-${{ hashFiles('scripts/fetch-tdx-cloud.mjs') }}-${{ vars.TDX_CITIES || 'default' }}
+          restore-keys: |
+            tdx-static-
+
+      - name: Fetch live TDX EV data in the cloud
+        env:
+          TDX_CLIENT_ID: ${{ secrets.TDX_CLIENT_ID }}
+          TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
+          TDX_CITIES: ${{ vars.TDX_CITIES || 'Taipei,NewTaipei,Taoyuan,Taichung,Tainan,Kaohsiung' }}
+          TDX_INCLUDE_FREEWAY: ${{ vars.TDX_INCLUDE_FREEWAY || 'true' }}
+          TDX_PACE_MS: ${{ vars.TDX_PACE_MS || '12500' }}
+        run: node scripts/fetch-tdx-cloud.mjs
+
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact (docs/)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "./docs"
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
