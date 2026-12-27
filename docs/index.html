@@ -251,48 +251,77 @@
       </div>
 
       <div class="modal-body">
-        <div class="tdx-guide-box">
-          <strong>3 步驟免費申請 TDX 金鑰：</strong>
-          <ol>
-            <li>前往 <a href="https://tdx.transportdata.tw/" target="_blank" rel="noopener">tdx.transportdata.tw</a> 免費註冊會員。</li>
-            <li>登入後至「會員中心 → 資料服務 → API 金鑰」取得 <code>Client ID</code> 與 <code>Client Secret</code>。</li>
-            <li>貼到下方並點擊「測試並連線 TDX」，即自動載入各縣市與國道服務區即時槍況！</li>
-          </ol>
+        <!-- Cloud Mode (GitHub Pages + GitHub Actions) Panel -->
+        <div id="tdxCloudPanel" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+          <div class="tdx-feedback fb-ok" id="tdxCloudStatusBox">
+            ☁️ 正在檢查雲端同步狀態...
+          </div>
+
+          <div class="tdx-guide-box">
+            <strong>☁️ 全雲端自動同步（免開電腦、免跑 .bat、手機隨時看真即時）：</strong>
+            <ol>
+              <li>先至 <a href="https://tdx.transportdata.tw/" target="_blank" rel="noopener">tdx.transportdata.tw</a> 免費申請會員，取得 <code>Client ID</code> 與 <code>Client Secret</code>。</li>
+              <li>點擊下方 <strong>「設定 GitHub Secrets」</strong>，新增兩個 Repository Secrets：
+                <br/>• <code>TDX_CLIENT_ID</code>（填入你的 Client ID）
+                <br/>• <code>TDX_CLIENT_SECRET</code>（填入你的 Client Secret）
+                <br/><small style="color:var(--text-muted)">金鑰全程由 GitHub 加密保存，公開網頁完全看不到。</small>
+              </li>
+              <li>點擊下方 <strong>「立即觸發雲端同步」</strong> 按 <code>Run workflow</code>，約 1–2 分鐘後重新整理本頁即顯示全台真即時空位（之後每 15 分鐘自動於雲端更新）。</li>
+            </ol>
+          </div>
+
+          <div class="modal-actions" style="flex-wrap:wrap;">
+            <button type="button" class="btn-secondary" id="cloudReloadBtn">↻ 重新讀取雲端資料</button>
+            <a class="btn-secondary" href="https://github.com/TsaiRueiEn/tesla-charge-tw/actions/workflows/deploy-cloud.yml" target="_blank" rel="noopener" style="text-decoration:none;">▶ 立即觸發雲端同步 ↗</a>
+            <a class="btn-primary" href="https://github.com/TsaiRueiEn/tesla-charge-tw/settings/secrets/actions" target="_blank" rel="noopener" style="text-decoration:none;">🔑 設定 GitHub Secrets ↗</a>
+          </div>
         </div>
 
-        <form id="tdxConfigForm" class="tdx-form">
-          <div class="form-row">
-            <label for="tdxClientIdInput">TDX Client ID</label>
-            <input type="text" id="tdxClientIdInput" placeholder="例如：yourname-xxxxxxxx-xxxx-xxxx" autocomplete="off" />
-          </div>
-          <div class="form-row">
-            <label for="tdxClientSecretInput">TDX Client Secret</label>
-            <input type="password" id="tdxClientSecretInput" placeholder="填入 Client Secret（已儲存時可留空沿用）" autocomplete="off" />
-          </div>
-
-          <div class="form-row">
-            <label>查詢縣市範圍（建議先選常去縣市以節省 TDX 呼叫額度）</label>
-            <div class="city-checkboxes" id="tdxCityCheckboxes"></div>
+        <!-- Local Proxy Mode Panel -->
+        <div id="tdxLocalPanel">
+          <div class="tdx-guide-box" style="margin-bottom:12px;">
+            <strong>3 步驟免費申請 TDX 金鑰：</strong>
+            <ol>
+              <li>前往 <a href="https://tdx.transportdata.tw/" target="_blank" rel="noopener">tdx.transportdata.tw</a> 免費註冊會員。</li>
+              <li>登入後至「會員中心 → 資料服務 → API 金鑰」取得 <code>Client ID</code> 與 <code>Client Secret</code>。</li>
+              <li>貼到下方並點擊「測試並連線 TDX」，即自動載入各縣市與國道服務區即時槍況！</li>
+            </ol>
           </div>
 
-          <div class="form-row checkbox-stack">
-            <label class="checkbox-inline">
-              <input type="checkbox" id="tdxFreewayCheck" checked />
-              <span>包含全台國道服務區充電站（FreewayEVCharging）</span>
-            </label>
-            <label class="checkbox-inline">
-              <input type="checkbox" id="tdxPersistCheck" checked />
-              <span>寫入本機 <code>.env</code> 檔案（下次重開網站自動連線）</span>
-            </label>
-          </div>
+          <form id="tdxConfigForm" class="tdx-form">
+            <div class="form-row">
+              <label for="tdxClientIdInput">TDX Client ID</label>
+              <input type="text" id="tdxClientIdInput" placeholder="例如：yourname-xxxxxxxx-xxxx-xxxx" autocomplete="off" />
+            </div>
+            <div class="form-row">
+              <label for="tdxClientSecretInput">TDX Client Secret</label>
+              <input type="password" id="tdxClientSecretInput" placeholder="填入 Client Secret（已儲存時可留空沿用）" autocomplete="off" />
+            </div>
 
-          <div class="tdx-feedback hidden" id="tdxFeedback"></div>
+            <div class="form-row">
+              <label>查詢縣市範圍（建議先選常去縣市以節省 TDX 呼叫額度）</label>
+              <div class="city-checkboxes" id="tdxCityCheckboxes"></div>
+            </div>
 
-          <div class="modal-actions">
-            <button type="button" class="btn-secondary" id="switchToDemoBtn">切換回展示模式</button>
-            <button type="submit" class="btn-primary" id="saveTdxBtn">測試並連線 TDX</button>
-          </div>
-        </form>
+            <div class="form-row checkbox-stack">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="tdxFreewayCheck" checked />
+                <span>包含全台國道服務區充電站（FreewayEVCharging）</span>
+              </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="tdxPersistCheck" checked />
+                <span>寫入本機 <code>.env</code> 檔案（下次重開網站自動連線）</span>
+              </label>
+            </div>
+
+            <div class="tdx-feedback hidden" id="tdxFeedback"></div>
+
+            <div class="modal-actions">
+              <button type="button" class="btn-secondary" id="switchToDemoBtn">切換回展示模式</button>
+              <button type="submit" class="btn-primary" id="saveTdxBtn">測試並連線 TDX</button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   </div>
