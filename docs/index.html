@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoltTW — 台灣 Tesla 各品牌即時充電費用與剩餘位置雷達</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Top Command Header -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-lockup">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M13.5 2L5 13.5H11.5L10 22L19 10.5H12.5L13.5 2Z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">VoltTW <span class="brand-tag">Tesla 充電雷達</span></h1>
+          <p class="brand-sub">台灣 7 大快充品牌即時費率・剩餘空位・花費試算</p>
+        </div>
+      </div>
+
+      <div class="telemetry-bar">
+        <div class="clock-pill" id="clockPill">
+          <span class="clock-time" id="twClock">--:--:--</span>
+          <span class="period-badge" id="periodBadge">載入時段中</span>
+          <span class="countdown-text" id="countdownText"></span>
+        </div>
+
+        <div class="time-presets" role="group" aria-label="時段預覽切換">
+          <button class="preset-btn active" data-preset="live" title="台灣即時時間">即時</button>
+          <button class="preset-btn" data-preset="weekday-offpeak" title="預覽平日離峰 10:30">平日離峰</button>
+          <button class="preset-btn" data-preset="weekday-peak" title="預覽平日尖峰 18:30">平日尖峰</button>
+          <button class="preset-btn" data-preset="late-night" title="預覽深夜 23:30">深夜</button>
+          <button class="preset-btn" data-preset="weekend" title="預覽週末 14:00">週末</button>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="source-pill" id="openTdxModalBtn" title="設定或切換 TDX 即時 API">
+          <span class="status-dot dot-demo" id="sourceDot"></span>
+          <span id="sourceStatusText">展示模式</span>
+          <span class="source-gear">⚙</span>
+        </button>
+        <button class="icon-btn" id="refreshDataBtn" title="重新整理即時狀態" aria-label="重新整理即時狀態">↻</button>
+        <button class="icon-btn" id="themeToggleBtn" title="切換深色／淺色主題" aria-label="切換深色或淺色主題">☀</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="app-shell">
+    <!-- Data Honesty & Status Banner -->
+    <div class="info-banner" id="modeBanner">
+      <div class="info-banner-left">
+        <span class="banner-pill" id="bannerPill">展示模式</span>
+        <span id="bannerMessage">
+          目前顯示全台 42 座真實熱門站點與 2026 公開時間電價即時算價（空位為時段模擬）。點擊右上角「TDX 設定」填入免費 TDX API 金鑰，即可切換全台即時充電槍空位。
+        </span>
+      </div>
+      <button class="banner-cta" id="bannerConnectBtn">串接 TDX 真即時 →</button>
+    </div>
+
+    <!-- 7-Brand Live Tariff Strip -->
+    <section class="brand-strip-section" aria-label="各品牌當下即時電價總覽">
+      <div class="section-head">
+        <div class="section-head-left">
+          <h2>各品牌當下即時費率</h2>
+          <span class="section-hint" id="tierExplainText">目前顯示：免費會員價（點擊品牌卡片可篩選）</span>
+        </div>
+        <div class="tier-switch" role="group" aria-label="會員與訂閱方案切換">
+          <button class="tier-btn" data-tier="guest">一般／非會員</button>
+          <button class="tier-btn active" data-tier="member">免費會員</button>
+          <button class="tier-btn" data-tier="subscription">月租訂閱／VIP</button>
+        </div>
+      </div>
+      <div class="brand-cards" id="brandCards"></div>
+    </section>
+
+    <!-- Charging Cost Calculator Section -->
+    <section class="calculator-panel" id="calculatorPanel">
+      <div class="calc-header" id="calcToggleHeader">
+        <div class="calc-header-left">
+          <span class="calc-icon">⚡</span>
+          <div>
+            <h3>充電花費即時試算器</h3>
+            <p class="calc-summary-line" id="calcSummaryLine">載入試算結果中...</p>
+          </div>
+        </div>
+        <div class="calc-header-right">
+          <span class="calc-saving-chip" id="calcSavingChip">試算中</span>
+          <button class="calc-expand-btn" id="calcExpandBtn" aria-expanded="true">收合試算器 ▲</button>
+        </div>
+      </div>
+
+      <div class="calc-body" id="calcBody">
+        <div class="calc-controls">
+          <div class="calc-field">
+            <label for="teslaModelSelect">Tesla 車型（電池容量）</label>
+            <select id="teslaModelSelect"></select>
+          </div>
+
+          <div class="calc-field">
+            <div class="calc-mode-tabs">
+              <button class="mini-tab active" data-calc-mode="soc">依電量 % 試算</button>
+              <button class="mini-tab" data-calc-mode="kwh">直接輸入度數</button>
+            </div>
+            <div id="socInputs" class="soc-sliders">
+              <div class="slider-row">
+                <span>目前電量 <strong id="socFromVal">20%</strong></span>
+                <input type="range" id="socFrom" min="0" max="90" step="5" value="20" />
+              </div>
+              <div class="slider-row">
+                <span>目標電量 <strong id="socToVal">80%</strong></span>
+                <input type="range" id="socTo" min="10" max="100" step="5" value="80" />
+              </div>
+            </div>
+            <div id="kwhInputs" class="kwh-direct hidden">
+              <input type="number" id="directKwhInput" min="5" max="120" step="1" value="45" />
+              <span>度 (kWh)</span>
+            </div>
+          </div>
+
+          <div class="calc-field calc-meta-box">
+            <div class="calc-kwh-big">
+              <span class="label">預估補充電量</span>
+              <strong id="computedKwhText">50.5 度</strong>
+            </div>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="includeLossCheck" checked />
+              <span>計入約 8% 充電轉換損耗</span>
+            </label>
+            <p class="calc-offpeak-tip" id="calcOffpeakTip"></p>
+          </div>
+        </div>
+
+        <div class="calc-chart-wrap">
+          <div class="calc-chart-head">
+            <span>7 大品牌本次充電預估總花費比較（依當下時段與所選會員方案）</span>
+            <span class="calc-chart-note">不含場域停車費，點擊品牌可快速篩選</span>
+          </div>
+          <div class="calc-bars" id="calcBars"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filter & View Controls Toolbar -->
+    <section class="toolbar" aria-label="站點篩選與排序">
+      <div class="toolbar-row">
+        <div class="search-wrap">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="searchInput" placeholder="搜尋站名、縣市、路段或國道服務區（如 內湖、清水、竹北）..." />
+          <button class="clear-search hidden" id="clearSearchBtn" aria-label="清除搜尋">✕</button>
+        </div>
+
+        <div class="filter-group">
+          <select id="regionSelect" aria-label="地區篩選"></select>
+          <select id="connectorSelect" aria-label="充電槍規格篩選">
+            <option value="all">全部 Tesla 槍頭 (CCS2/TPC)</option>
+            <option value="CCS2">僅看 CCS2（2021 Q3 後車款）</option>
+            <option value="TPC">僅看 TPC（舊款 Tesla）</option>
+          </select>
+          <select id="sortSelect" aria-label="排序方式">
+            <option value="cheapest">排序：現在最便宜（元/度）</option>
+            <option value="available">排序：剩餘空位最多</option>
+            <option value="totalCost">排序：本次充電總花費最低</option>
+            <option value="power">排序：最高充電功率 (kW)</option>
+            <option value="distance">排序：距離我最近</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="toolbar-row toolbar-subrow">
+        <div class="quick-toggles">
+          <label class="toggle-chip">
+            <input type="checkbox" id="onlyAvailableCheck" />
+            <span>只看目前有空位</span>
+          </label>
+          <button class="chip-btn" id="locateMeBtn">📍 定位我的位置</button>
+          <button class="chip-btn hidden" id="resetFiltersBtn">↺ 重設篩選</button>
+          <span class="result-count" id="resultCountText">共 0 座站點</span>
+        </div>
+
+        <div class="view-switch" role="group" aria-label="畫面檢視模式">
+          <button class="view-btn active" data-view="split">雙視角</button>
+          <button class="view-btn" data-view="map">僅地圖</button>
+          <button class="view-btn" data-view="list">僅列表</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dual Workspace: Interactive Map + Station List -->
+    <section class="workspace view-split" id="workspace">
+      <div class="map-pane" id="mapPane">
+        <div id="map"></div>
+        <div class="map-legend">
+          <span><i class="leg-dot leg-good"></i>空位充裕</span>
+          <span><i class="leg-dot leg-tight"></i>剩 1–2 槍</span>
+          <span><i class="leg-dot leg-full"></i>已滿位</span>
+          <span><i class="leg-dot leg-static"></i>請見官方 App</span>
+        </div>
+      </div>
+
+      <div class="list-pane" id="listPane">
+        <div class="station-list" id="stationList"></div>
+      </div>
+    </section>
+
+    <!-- Footer / Disclaimer -->
+    <footer class="app-footer">
+      <p>
+        <strong>資料透明說明：</strong>
+        即時充電槍狀態串接自交通部 <a href="https://tdx.transportdata.tw/" target="_blank" rel="noopener">TDX 運輸資料流通服務平臺（綠色運輸充電樁 v1）</a>。
+        Tesla 超級充電站目前無官方免費即時空位 API，即時車位請以車機或 Tesla App 為準；時間電價依各品牌公開公告試算，實際計費與停車折抵以各營運商官方 App 現場公告為準。
+      </p>
+    </footer>
+  </main>
+
+  <!-- Station Detail Drawer / Modal (when inspecting 24h timeline & details) -->
+  <div class="modal-backdrop hidden" id="stationModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="stationModalTitle">
+    <div class="modal-card station-modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="modal-brand-badge" id="stModalBrand"></span>
+          <h3 id="stationModalTitle">站點詳情</h3>
+          <p class="modal-sub" id="stModalAddress"></p>
+        </div>
+        <button class="modal-close" id="closeStationModalBtn" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body" id="stationModalBody"></div>
+    </div>
+  </div>
+
+  <!-- TDX API Settings Modal -->
+  <div class="modal-backdrop hidden" id="tdxModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="tdxModalTitle">
+    <div class="modal-card tdx-modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="modal-brand-badge" style="background: rgba(14,165,233,0.18); color: #38bdf8;">官方公開資料介接</span>
+          <h3 id="tdxModalTitle">交通部 TDX 即時 API 設定</h3>
+          <p class="modal-sub">金鑰僅存放於你的本機伺服器，不會傳送給任何第三方網站</p>
+        </div>
+        <button class="modal-close" id="closeTdxModalBtn" aria-label="關閉">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="tdx-guide-box">
+          <strong>3 步驟免費申請 TDX 金鑰：</strong>
+          <ol>
+            <li>前往 <a href="https://tdx.transportdata.tw/" target="_blank" rel="noopener">tdx.transportdata.tw</a> 免費註冊會員。</li>
+            <li>登入後至「會員中心 → 資料服務 → API 金鑰」取得 <code>Client ID</code> 與 <code>Client Secret</code>。</li>
+            <li>貼到下方並點擊「測試並連線 TDX」，即自動載入各縣市與國道服務區即時槍況！</li>
+          </ol>
+        </div>
+
+        <form id="tdxConfigForm" class="tdx-form">
+          <div class="form-row">
+            <label for="tdxClientIdInput">TDX Client ID</label>
+            <input type="text" id="tdxClientIdInput" placeholder="例如：yourname-xxxxxxxx-xxxx-xxxx" autocomplete="off" />
+          </div>
+          <div class="form-row">
+            <label for="tdxClientSecretInput">TDX Client Secret</label>
+            <input type="password" id="tdxClientSecretInput" placeholder="填入 Client Secret（已儲存時可留空沿用）" autocomplete="off" />
+          </div>
+
+          <div class="form-row">
+            <label>查詢縣市範圍（建議先選常去縣市以節省 TDX 呼叫額度）</label>
+            <div class="city-checkboxes" id="tdxCityCheckboxes"></div>
+          </div>
+
+          <div class="form-row checkbox-stack">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="tdxFreewayCheck" checked />
+              <span>包含全台國道服務區充電站（FreewayEVCharging）</span>
+            </label>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="tdxPersistCheck" checked />
+              <span>寫入本機 <code>.env</code> 檔案（下次重開網站自動連線）</span>
+            </label>
+          </div>
+
+          <div class="tdx-feedback hidden" id="tdxFeedback"></div>
+
+          <div class="modal-actions">
+            <button type="button" class="btn-secondary" id="switchToDemoBtn">切換回展示模式</button>
+            <button type="submit" class="btn-primary" id="saveTdxBtn">測試並連線 TDX</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
